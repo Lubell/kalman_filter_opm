@@ -1,0 +1,120 @@
+# OPM Kalman Cancellation — Configuration
+# =========================================
+# Edit this file for your system, then run:
+#   python kalman_cancellation.py --config config.yaml
+
+# ---------------------------------------------------------------------------
+# Network — Quspin N1 DAQ
+# ---------------------------------------------------------------------------
+n1_host: "192.168.1.1"        # IP address of your N1 DAQ unit
+n1_status_port: 8090           # BFX/BFY/BFZ status port (do not change)
+n1_command_port: 8092          # command port (do not change)
+
+# ---------------------------------------------------------------------------
+# ZEROFIELD serial connection
+# ---------------------------------------------------------------------------
+zerofield_port: "/dev/ttyUSB0" # Linux; use "COM3" etc. on Windows
+zerofield_baud: 921600          # fixed by ZEROFIELD hardware
+
+# ---------------------------------------------------------------------------
+# Sensor array configuration
+# Adjust active_sensors to the actual sensor numbers mounted in your helmet.
+# List triaxial_sensors (those with all 3 axes working).
+# Sensors not listed in triaxial_sensors are treated as dual-axis (Bx, By).
+# ---------------------------------------------------------------------------
+n_sensors: 64
+
+# Example: 32 sensors active, first 20 triaxial, next 12 dual-axis
+# active_sensors: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,
+#                  21,22,23,24,25,26,27,28,29,30,31,32]
+# triaxial_sensors: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+# dual_axis_sensors: [21,22,23,24,25,26,27,28,29,30,31,32]
+
+# Default: all 64 sensors, all triaxial
+active_sensors: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,
+                 21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,
+                 39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,
+                 57,58,59,60,61,62,63,64]
+triaxial_sensors: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,
+                   21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,
+                   39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,
+                   57,58,59,60,61,62,63,64]
+dual_axis_sensors: []
+
+# ---------------------------------------------------------------------------
+# ZEROFIELD coil channels
+# Channel 1: By  (max 234.1 nT)
+# Channel 2: Bz  (max 457.4 nT)
+# Channel 3: Bx  (max 747.5 nT)
+# Channel 4: dBy/dy  (max 14.3 nT/cm)
+# Channel 5: dBz/dy  (max 15.8 nT/cm)
+# Channel 6: dBz/dz  (max 10.0 nT/cm)
+# Channel 7: dBz/dx  (max 46.4 nT/cm)
+# Channel 8: dBy/dx  (max 28.8 nT/cm)
+# Remove gradient channels (4-8) if you want homogeneous-only for starters
+# ---------------------------------------------------------------------------
+active_coil_channels: [1, 2, 3, 4, 5, 6, 7, 8]
+
+coil_max_nT:
+  1: 234.1
+  2: 457.4
+  3: 747.5
+  4: 14.3
+  5: 15.8
+  6: 10.0
+  7: 46.4
+  8: 28.8
+
+# ---------------------------------------------------------------------------
+# Calibration routine
+# Runs before each session (with no participant in helmet).
+# The sensitivity matrix is saved to calib_file and reloaded on next run
+# if the file exists. Delete the file to force re-calibration.
+# ---------------------------------------------------------------------------
+calib_file: "sensitivity_matrix.npy"
+calib_step_fraction: 0.05   # perturb each coil by 5% of its max field
+                             # e.g. channel 3 (Bx, 747.5 nT) → 37 nT step
+                             # Reduce to 0.02 if sensors respond too strongly
+calib_settle_s: 0.3          # seconds to wait after applying step
+calib_n_averages: 10         # OPM frames to average per polarity
+
+# ---------------------------------------------------------------------------
+# Kalman filter noise parameters
+# These are the primary tuning knobs. Start with the defaults and adjust:
+#
+# q_diag: process noise [nT²/step]
+#   Controls how fast the filter thinks the background drifts.
+#   - Too low:  slow to track real drift, poor disturbance rejection
+#   - Too high: noisy coil commands, poor rejection of OPM noise
+#   - Typical range: 0.001 – 0.1 for HVAC-dominated MSR drift
+#
+# r_diag: measurement noise [nT²]
+#   Represents uncertainty in the BFX/BFY/BFZ readings.
+#   - The N1 OPM noise floor is ~10 fT/√Hz → negligible at 25 Hz
+#   - Dominant noise is the closed-loop servo jitter (~0.1–1 nT RMS)
+#   - Typical range: 0.1 – 5.0
+#
+# Start with r_diag / q_diag ≈ 100 (filter trusts model more than measurements)
+# and tune toward 10 as you confirm measurement quality.
+# ---------------------------------------------------------------------------
+q_diag: 0.01    # [nT²/step]
+r_diag: 1.0     # [nT²]
+
+# ---------------------------------------------------------------------------
+# Control
+# ---------------------------------------------------------------------------
+update_rate_hz: 25.0          # Kalman loop rate — matches OPM packet rate
+max_coil_fraction: 0.90       # never command more than 90% of coil maximum
+actuator_delay_steps: 1       # ZEROFIELD DAC settles within one 40 ms step
+
+# Saturation guard: warn if mean OPM internal coil load exceeds this [nT]
+# The Quspin CLX/CLY/CLZ values are ±0.6 DAC units ≈ ±4 nT.
+# We warn at 3 nT to give headroom before sensors lose lock.
+saturation_warn_nT: 3.0
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+log_interval_s: 5.0
+save_log: true
+log_file: "kalman_log.npz"
